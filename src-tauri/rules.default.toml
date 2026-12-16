@@ -1,0 +1,168 @@
+# Decision Inbox noise filter.
+#
+# Rules run top to bottom and the first match decides. Every pattern is a
+# case-insensitive regex; a rule matches when all of its patterns match.
+#   source        gmail | github | slack (omit to match any)
+#   from          sender ("Name <addr>" for mail, login for GitHub)
+#   subject       mail subject or PR title
+#   label         any Gmail label on the thread
+#   action        keep | drop
+#   kind          reply | decision | review | approval | task | mention  (for keep)
+#   sensitive     people/HR/candidate mail: labelled "People matter" in the app
+#   needs_direct  keep only when you are on the To: line of a small audience
+#   older_than_days  match only when the last activity is older than this
+#
+# Placeholders: {my_domain} is the domain of each address you are signed in
+# with in gog, so "Colleague mail" means your own organisation.
+#
+# To customise, copy this file to rules.toml in the app data directory
+# (shown in the app footer) and edit it there. Rules that name your
+# workplace's own systems belong in that file, not in this one.
+
+# ---- Jira: only when it names you -----------------------------------------
+[[rule]]
+name = "Jira mention"
+source = "gmail"
+from = '\(jira\)'
+subject = 'mentioned you on'
+action = "keep"
+kind = "mention"
+
+[[rule]]
+name = "Jira assignment"
+source = "gmail"
+from = '\(jira\)'
+subject = 'assigned .* to you'
+action = "keep"
+kind = "task"
+
+[[rule]]
+name = "jira activity"
+source = "gmail"
+from = '(\(jira\)|@[a-z0-9.-]*atlassian\.net)'
+action = "drop"
+
+# ---- Mail that is never a people matter, whatever its subject says ---------
+[[rule]]
+name = "github notification (GitHub is read directly)"
+source = "gmail"
+from = '(notifications@github\.com|noreply@github\.com)'
+action = "drop"
+
+[[rule]]
+name = "calendar traffic"
+source = "gmail"
+subject = '^(accepted|declined|tentative|updated invitation|invitation|canceled event|cancelled event|accept your invitation)\b'
+action = "drop"
+
+# ---- People / HR / candidates: kept and labelled "People matter" ---------
+[[rule]]
+name = "People matter"
+source = "gmail"
+subject = '(resignation|promotion|perf\.? discussion|leave schedule|\bpto\b|9box|talent evaluation|feedback overdue|compensation|appraisal)'
+action = "keep"
+kind = "reply"
+sensitive = true
+
+[[rule]]
+name = "recruiting chatter"
+source = "gmail"
+subject = '(interview scheduled|application for)'
+action = "drop"
+sensitive = true
+
+# ---- Approval gates: the automated mail that does need a human ------------
+[[rule]]
+name = "approval gate older than two days"
+source = "gmail"
+subject = '(approval pending|manual validation pending|ready to promote)'
+older_than_days = 2
+action = "drop"
+
+[[rule]]
+name = "Pipeline approval"
+source = "gmail"
+from = 'azure devops'
+subject = '(approval pending|manual validation pending)'
+action = "keep"
+kind = "approval"
+needs_direct = true
+
+[[rule]]
+name = "Ready to promote"
+source = "gmail"
+subject = 'ready to promote'
+action = "keep"
+kind = "approval"
+
+[[rule]]
+name = "Action required"
+source = "gmail"
+subject = '^action required'
+action = "keep"
+kind = "task"
+
+# ---- Machine mail ----------------------------------------------------------
+[[rule]]
+name = "build result"
+source = "gmail"
+from = 'azure devops'
+action = "drop"
+
+[[rule]]
+name = "meeting notes"
+source = "gmail"
+from = '(gemini-notes@google\.com|no-reply-claude@)'
+action = "drop"
+
+[[rule]]
+name = "doc share"
+source = "gmail"
+subject = '^(document|presentation|spreadsheet|folder|item) shared with you'
+action = "drop"
+
+[[rule]]
+name = "digest or report"
+source = "gmail"
+subject = '(digest|newsletter|weekly report|daily pulse|dependabot alerts)'
+action = "drop"
+
+[[rule]]
+name = "no-reply sender"
+source = "gmail"
+from = '(no-?reply|donotreply|notifications?@|support\+)'
+action = "drop"
+
+[[rule]]
+name = "sent by you"
+source = "gmail"
+label = '^SENT$'
+action = "drop"
+
+# ---- People writing to you -------------------------------------------------
+[[rule]]
+name = "Colleague mail"
+source = "gmail"
+from = '@{my_domain}>?$'
+action = "keep"
+kind = "reply"
+needs_direct = true
+
+[[rule]]
+name = "external sender"
+source = "gmail"
+action = "drop"
+
+# ---- GitHub: open review requests, minus the ones that have gone quiet ------
+# Four or more requests from one author with the same title are shown as one row.
+[[rule]]
+name = "review request quiet for two weeks"
+source = "github"
+older_than_days = 14
+action = "drop"
+
+[[rule]]
+name = "Review request"
+source = "github"
+action = "keep"
+kind = "review"
